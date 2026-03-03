@@ -52,12 +52,6 @@ def _parse_sos_elite_pct(path: str | Path = SOS_DATA_PATH) -> dict[str, float]:
             pct = float(m.group(1))
             key = _team_canonical(team_name)
             out[key] = pct
-            # Debug: show every successfully parsed team + Experience value
-            try:
-                print(f"DEBUG: Parsed Experience for {key}: {pct}")
-            except Exception:
-                # Printing should never break parsing
-                pass
     return out
 
 
@@ -70,10 +64,6 @@ def get_sos_experience(path: str | Path = SOS_DATA_PATH) -> dict[str, float]:
     global _sos_cache
     if _sos_cache is None:
         _sos_cache = _parse_sos_elite_pct(path)
-        try:
-            print(f"DEBUG: Loaded SOS Experience cache for {len(_sos_cache)} teams from {path}")
-        except Exception:
-            pass
     return _sos_cache
 
 
@@ -98,12 +88,4 @@ def get_experience_for_team(team_name: str, path: str | Path = SOS_DATA_PATH) ->
             fuzzy_key = close[0]
             value = sos.get(fuzzy_key)
             key = fuzzy_key  # for debug/logging
-    try:
-        if value is not None:
-            # Match requested debug string for successful lookups
-            print(f"DEBUG: Found Experience for {key}: {value}")
-        else:
-            print(f"DEBUG: No Experience for {key} (team_name='{team_name}')")
-    except Exception:
-        pass
     return value

@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 import pandas as pd
-import requests
+
+from main import predict_matchup
 
 
 ROOT = Path(__file__).resolve().parent
@@ -532,12 +533,11 @@ def load_tourney_games_2025(team_names: Dict[int, str], field64: pd.DataFrame) -
     return games[["Season", "DayNum", "WTeamID", "WTeamName", "LTeamID", "LTeamName", "WScore", "LScore"]].reset_index(drop=True)
 
 
-def call_predict(payload_a: dict, payload_b: dict, session: requests.Session) -> float:
-    """Return P(team_a wins) from /predict for full TeamInput payloads."""
-    r = session.post(API_URL, json={"team_a": payload_a, "team_b": payload_b}, timeout=20)
-    r.raise_for_status()
-    data = r.json()
-    return float(data["team_a"]["win_probability"])
+def call_predict(payload_a: dict, payload_b: dict, session=None) -> float:
+    """Return P(team_a wins) by calling main.predict_matchup directly."""
+    round_num = payload_a.get("Round", 1)
+    p_a, _p_b, _resp = predict_matchup(payload_a, payload_b, round_num=round_num)
+    return float(p_a)
 
 
 def _round_from_day(day: int) -> int | None:
@@ -603,7 +603,6 @@ def main() -> None:
     print(f"{SEASON} field size: {len(field64)} teams")
     print(f"{SEASON} bracket games (64-team): {len(games)} (expected 63)")
 
-    sess = requests.Session()
     results: List[GameProb] = []
     biggest_misses: List[Tuple[float, str, str, int]] = []  # (p_loser, loser, winner, day)
 
@@ -615,7 +614,7 @@ def main() -> None:
         pb = dict(payloads[l])
         pa["Round"] = rnd
         pb["Round"] = rnd
-        p_w = call_predict(pa, pb, sess)
+        p_w = call_predict(pa, pb, None)
         p_w = max(0.0, min(1.0, p_w))
         p_l = 1.0 - p_w
         results.append(GameProb(season=SEASON, day=int(r.DayNum), winner=w, loser=l, p_winner=p_w, p_loser=p_l))
@@ -645,7 +644,7 @@ def main() -> None:
     champ_w = str(champ.WTeamName)
     champ_l = str(champ.LTeamName)
     if {champ_w, champ_l} == {"Florida", "Houston"}:
-        p_florida = call_predict(payloads["Florida"], payloads["Houston"], sess)
+        p_florida = call_predict(payloads["Florida"], payloads["Houston"], None)
         favored = "Florida" if p_florida >= 0.5 else "Houston"
         print(f"Championship (Florida vs Houston): favored={favored} (P(Florida)={p_florida:.3f})")
     else:
@@ -658,7 +657,7 @@ def main() -> None:
     ]
     if not ark_ks.empty:
         g = ark_ks.iloc[0]
-        p_ark = call_predict(payloads["Arkansas"], payloads["Kansas"], sess)
+        p_ark = call_predict(payloads["Arkansas"], payloads["Kansas"], None)
         print(f"Arkansas vs Kansas: P(Arkansas)={p_ark:.3f} (model {'flags upset' if p_ark>0.5 else 'does not flag upset'})")
     else:
         print(f"Arkansas vs Kansas matchup not found in {SEASON} 64-team game list.")
@@ -674,7 +673,7 @@ def main() -> None:
         favored_all = True
         for row in tg.itertuples(index=False):
             opp = str(row.LTeamName) if str(row.WTeamName) == t else str(row.WTeamName)
-            p_t = call_predict(payloads[t], payloads[opp], sess)
+            p_t = call_predict(payloads[t], payloads[opp], None)
             if p_t < 0.5:
                 favored_all = False
                 break

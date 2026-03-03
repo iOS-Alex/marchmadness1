@@ -73,7 +73,7 @@ MOMENTUM_LOGODDS_BOOST = float(os.environ.get("MOMENTUM_LOGODDS_BOOST", "0.04"))
 SIM_NOISE_SIGMA = float(os.environ.get("SIM_NOISE_SIGMA", "0.25"))
 
 # Logistic calibration: additional shrink on final log-odds to pull extremes toward the mean.
-CALIBRATION_ALPHA = float(os.environ.get("CALIBRATION_ALPHA", "0.9"))
+CALIBRATION_ALPHA = float(os.environ.get("CALIBRATION_ALPHA", "0.84"))
 
 # Tournament "grit" rules
 COMPOSURE_GAP_MIN = float(os.environ.get("COMPOSURE_GAP_MIN", "10.0"))
@@ -113,6 +113,22 @@ TEAM_RESULTS_2026_PATH = BASE_DIR / "2026_team_results.csv"
 _TEMPO_BY_TEAM: dict[str, float] | None = None
 _TEMPO_SLOW_CUTOFF: float | None = None
 _TEMPO_FAST_CUTOFF: float | None = None
+
+
+def _ensure_model_loaded() -> None:
+    """Ensure _artifacts and _scaler are loaded for direct function calls (e.g., offline backtests)."""
+    global _artifacts, _scaler
+    if _artifacts is not None and _scaler is not None:
+        return
+    if os.path.isfile(LIVE_MODEL_PATH) and os.path.isfile("scaler_live.joblib"):
+        _artifacts = joblib.load(LIVE_MODEL_PATH)
+        _scaler = joblib.load("scaler_live.joblib")
+    else:
+        _artifacts = joblib.load(MODEL_PATH)
+        _scaler = joblib.load(SCALER_PATH)
+    if _artifacts is not None:
+        _initialize_2026_scaler(_artifacts)
+    _load_teams_2026_for_predict()
 
 
 def _ensure_league_averages() -> None:
@@ -551,6 +567,22 @@ class PredictResponse(BaseModel):
     model_summary: str | None = None
 
 
+def predict_matchup(team_a: dict, team_b: dict, round_num: int | None = None) -> tuple[float, float, PredictResponse]:
+    """
+    Library-style helper for offline/backtest usage.
+    Accepts raw dict payloads for team_a and team_b (TeamInput shape) and an optional round number.
+    Returns (P(team_a), P(team_b), full PredictResponse).
+    """
+    if round_num is not None:
+        team_a = dict(team_a)
+        team_b = dict(team_b)
+        team_a.setdefault("Round", round_num)
+        team_b.setdefault("Round", round_num)
+    req = PredictRequest(team_a=team_a, team_b=team_b)
+    resp = predict(req)
+    return resp.team_a.win_probability, resp.team_b.win_probability, resp
+
+
 def _load_teams():
     """Dropdown: prefer 2026 from ncaa_2026.csv, else ncaa_data.csv latest season."""
     global _teams_cache
@@ -638,6 +670,7 @@ def list_teams():
 @app.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest):
     """Predict by team names (team_a, team_b strings) or by full stats (team_a/team_b objects)."""
+    _ensure_model_loaded()
     if _artifacts is None or _scaler is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
     model = _artifacts["model"]
@@ -998,8 +1031,11 @@ def predict(req: PredictRequest):
     if SIM_NOISE_SIGMA > 0:
         scale = math.sqrt(1.0 + (math.pi * math.pi / 3.0) * (SIM_NOISE_SIGMA**2))
         log_odds = log_odds / scale
+
+    # Apply any remaining post-noise boosts (momentum, paper tiger, etc.)
+    log_odds += post_noise_boost
     # Logistic calibration shrink to pull extremes toward the mean.
-    log_odds = CALIBRATION_ALPHA * (log_odds + post_noise_boost)
+    log_odds *= CALIBRATION_ALPHA
 
     win_a = 1.0 / (1.0 + math.exp(-log_odds))
     win_b = 1.0 - win_a
@@ -1013,6 +1049,11 @@ def predict(req: PredictRequest):
     if total2 > 0:
         win_a = win_a / total2
         win_b = win_b / total2
+
+    # Humble cap: never allow a favorite to exceed 0.88 win probability.
+    if win_a > 0.92:
+        win_a = 0.88
+        win_b = 0.12
 
     # Seed-line cap: in Round 1, no team is allowed > 90% win probability.
     if round_num == 1:
