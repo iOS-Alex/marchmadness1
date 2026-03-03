@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>March Madness Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #f97316;
+      --accent-dim: #ea580c;
+      --win: #22c55e;
+      --loss: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Inter", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .ribbon {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.5rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .ribbon a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      color: var(--accent);
+      text-decoration: none;
+      border-radius: 8px;
+      transition: background 0.2s;
+    }
+    .ribbon a:hover { background: rgba(249, 115, 22, 0.15); }
+    .ribbon svg { width: 24px; height: 24px; }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+    }
+    h1 {
+      font-family: "Bebas Neue", sans-serif;
+      font-size: 2.5rem;
+      letter-spacing: 0.05em;
+      margin: 0 0 0.25rem 0;
+      color: var(--accent);
+    }
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 2rem;
+      font-size: 0.95rem;
+    }
+    .vs-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 1rem;
+      align-items: start;
+      margin-bottom: 2rem;
+    }
+    @media (max-width: 700px) {
+      .vs-grid { grid-template-columns: 1fr; }
+      .vs-divider { display: none; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0 0 1rem 0;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .vs-divider {
+      font-family: "Bebas Neue", sans-serif;
+      font-size: 2rem;
+      color: var(--muted);
+      align-self: center;
+      padding-top: 2rem;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    select, input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 0.5rem 0.6rem;
+      margin-bottom: 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .mode-toggle {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .mode-toggle button {
+      flex: 1;
+      padding: 0.5rem;
+      font-size: 0.8rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mode-toggle button.active {
+      background: var(--accent);
+      color: var(--bg);
+      border-color: var(--accent);
+    }
+    .manual-fields { display: none; }
+    .manual-fields.show { display: block; }
+    .predict-wrap {
+      text-align: center;
+      margin: 2rem 0;
+    }
+    .btn-predict {
+      font-family: "Bebas Neue", sans-serif;
+      font-size: 1.5rem;
+      letter-spacing: 0.1em;
+      padding: 0.75rem 2rem;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-predict:hover {
+      background: var(--accent-dim);
+    }
+    .btn-predict:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .results {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-top: 2rem;
+    }
+    .results.show { display: block; }
+    .results h3 {
+      margin: 0 0 1rem 0;
+      font-size: 1.1rem;
+      color: var(--muted);
+    }
+    .result-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 1rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .result-row:last-child { margin-bottom: 0; }
+    .result-name { font-weight: 600; }
+    .result-bar-wrap {
+      flex: 1;
+      height: 24px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+    }
+    .result-bar {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.4s ease;
+    }
+    .result-pct {
+      min-width: 4rem;
+      text-align: right;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .result-detail {
+      grid-column: 1 / -1;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .error-msg {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--loss);
+      color: #fca5a5;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      margin-top: 1rem;
+      display: none;
+    }
+    .error-msg.show { display: block; }
+    .loading { opacity: 0.7; pointer-events: none; }
+    .coef-section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+    .coef-section h4 { margin: 0 0 0.75rem 0; font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .coef-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .coef-table th, .coef-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--border); }
+    .coef-table th { color: var(--muted); font-weight: 600; }
+    .coef-table td:nth-child(2) { text-align: right; }
+    .coef-table td:nth-child(3) { text-align: right; }
+    .coef-better { background: rgba(34, 197, 94, 0.15); color: var(--win); font-weight: 600; }
+    .penalty-alert { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem; color: #f59e0b; font-size: 0.8rem; font-weight: 500; }
+    .penalty-alert svg { flex-shrink: 0; }
+    .model-summary { margin-top: 1rem; padding: 0.75rem 1rem; background: var(--bg); border-radius: 8px; border-left: 3px solid var(--accent); font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div class="menu-wrapper">
+      <button type="button" id="nav-menu-toggle" title="Navigation" aria-label="Navigation" style="background:none;border:none;padding:0;cursor:pointer;color:inherit;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"/>
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+      <div id="nav-menu" style="position:absolute;right:1rem;top:3rem;background:var(--surface);border:1px solid var(--border);border-radius:8px;min-width:180px;display:none;z-index:50;">
+        <a href="/bracket" style="display:block;padding:0.5rem 0.75rem;color:var(--text);text-decoration:none;font-size:0.85rem;border-bottom:1px solid var(--border);">Bracket</a>
+        <a href="http://localhost:8050/" style="display:block;padding:0.5rem 0.75rem;color:var(--text);text-decoration:none;font-size:0.85rem;">Analytics Dashboard</a>
+      </div>
+    </div>
+  </div>
+  <div class="container">
+    <h1>March Madness Predictor</h1>
+    <p class="subtitle">Compare two teams. Win probability uses Logistic Regression + Elite Efficiency (top-25 AdjOE/AdjDE) heuristic.</p>
+
+    <div class="vs-grid">
+      <div class="card" data-team="a">
+        <h2>Team A</h2>
+        <div class="mode-toggle">
+          <button type="button" class="active" data-mode="picker">Pick team</button>
+          <button type="button" data-mode="manual">Enter stats</button>
+        </div>
+        <div class="picker-fields">
+          <label for="team-a-select">Team (2025/26 season)</label>
+          <select id="team-a-select">
+            <option value="">Loading…</option>
+          </select>
+        </div>
+        <div class="manual-fields" id="team-a-manual">
+          <label>Team name (optional)</label>
+          <input type="text" id="team-a-name" placeholder="e.g. Duke">
+          <label>Season (year)</label>
+          <input type="number" id="team-a-season" value="2024" min="2010" max="2030">
+          <label>AdjOE</label>
+          <input type="number" id="team-a-adjoe" step="0.1" placeholder="115">
+          <label>AdjDE</label>
+          <input type="number" id="team-a-adjde" step="0.1" placeholder="92">
+          <label>AdjEM</label>
+          <input type="number" id="team-a-adjem" step="0.1" placeholder="23">
+          <label>EFG_O</label>
+          <input type="number" id="team-a-efgo" step="0.1" placeholder="52">
+          <label>EFG_D</label>
+          <input type="number" id="team-a-efgd" step="0.1" placeholder="46">
+          <label>WAB</label>
+          <input type="number" id="team-a-wab" step="0.01" placeholder="5.2">
+        </div>
+      </div>
+
+      <div class="vs-divider">VS</div>
+
+      <div class="card" data-team="b">
+        <h2>Team B</h2>
+        <div class="mode-toggle">
+          <button type="button" class="active" data-mode="picker">Pick team</button>
+          <button type="button" data-mode="manual">Enter stats</button>
+        </div>
+        <div class="picker-fields">
+          <label for="team-b-select">Team (2025/26 season)</label>
+          <select id="team-b-select">
+            <option value="">Loading…</option>
+          </select>
+        </div>
+        <div class="manual-fields" id="team-b-manual">
+          <label>Team name (optional)</label>
+          <input type="text" id="team-b-name" placeholder="e.g. North Carolina">
+          <label>Season (year)</label>
+          <input type="number" id="team-b-season" value="2024" min="2010" max="2030">
+          <label>AdjOE</label>
+          <input type="number" id="team-b-adjoe" step="0.1" placeholder="115">
+          <label>AdjDE</label>
+          <input type="number" id="team-b-adjde" step="0.1" placeholder="92">
+          <label>AdjEM</label>
+          <input type="number" id="team-b-adjem" step="0.1" placeholder="23">
+          <label>EFG_O</label>
+          <input type="number" id="team-b-efgo" step="0.1" placeholder="52">
+          <label>EFG_D</label>
+          <input type="number" id="team-b-efgd" step="0.1" placeholder="46">
+          <label>WAB</label>
+          <input type="number" id="team-b-wab" step="0.01" placeholder="5.2">
+        </div>
+      </div>
+    </div>
+
+    <div class="predict-wrap">
+      <button type="button" class="btn-predict" id="btn-predict">Predict winner</button>
+    </div>
+
+    <div class="error-msg" id="error-msg"></div>
+
+    <div class="results" id="results">
+      <h3>Head-to-head win probability</h3>
+      <div class="result-row">
+        <span class="result-name"><span id="res-a-name">Team A</span><span class="penalty-alert" id="penalty-a" style="display:none;" title="Penalty: Not Top 25 in both Offense and Defense.">⚠ Penalty: Not Top 25 in both Offense and Defense.</span></span>
+        <div class="result-bar-wrap">
+          <div class="result-bar" id="res-a-bar" style="width: 50%; background: var(--win);"></div>
+        </div>
+        <span class="result-pct" id="res-a-pct">50%</span>
+      </div>
+      <div class="result-detail" id="res-a-detail">Champion probability: —</div>
+      <div class="result-row" style="margin-top: 0.75rem;">
+        <span class="result-name"><span id="res-b-name">Team B</span><span class="penalty-alert" id="penalty-b" style="display:none;" title="Penalty: Not Top 25 in both Offense and Defense.">⚠ Penalty: Not Top 25 in both Offense and Defense.</span></span>
+        <div class="result-bar-wrap">
+          <div class="result-bar" id="res-b-bar" style="width: 50%; background: var(--win);"></div>
+        </div>
+        <span class="result-pct" id="res-b-pct">50%</span>
+      </div>
+      <div class="result-detail" id="res-b-detail">Champion probability: —</div>
+
+      <div class="coef-section" id="coef-section" style="display:none;">
+        <h4>Coefficient Comparison</h4>
+        <table class="coef-table" id="coef-table">
+          <thead><tr><th>Stat</th><th id="coef-a-header">Team A</th><th id="coef-b-header">Team B</th></tr></thead>
+          <tbody id="coef-tbody"></tbody>
+        </table>
+        <p class="model-summary" id="model-summary"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let teams = [];
+
+    async function loadTeams() {
+      try {
+        const r = await fetch("/teams");
+        const data = await r.json();
+        teams = data.teams || [];
+        // Sort by team name so the dropdown is easy to scan
+        teams.sort((a, b) => String(a.Team).localeCompare(String(b.Team)));
+        const seasonLabel = data.season ? `${(data.season - 1)}/${String(data.season).slice(-2)}` : "";
+        const opts = teams.map((t, i) => {
+          const name = escapeHtml(String(t.Team));
+          const label = seasonLabel ? `${name} (${seasonLabel})` : name;
+          return `<option value="${i}">${label}</option>`;
+        });
+        const def = '<option value="">Select team…</option>';
+        document.getElementById("team-a-select").innerHTML = def + opts.join("");
+        document.getElementById("team-b-select").innerHTML = def + opts.join("");
+      } catch (e) {
+        document.getElementById("team-a-select").innerHTML = '<option value="">No data</option>';
+        document.getElementById("team-b-select").innerHTML = '<option value="">No data</option>';
+      }
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement("div");
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function getTeamPayload(side) {
+      const isManual = document.querySelector(`.card[data-team="${side}"] .mode-toggle button[data-mode="manual"]`).classList.contains("active");
+      if (isManual) {
+        const nameEl = document.getElementById(`team-${side}-name`);
+        return {
+          name: nameEl.value.trim() || null,
+          Season: Number(document.getElementById(`team-${side}-season`).value) || 2024,
+          AdjOE: Number(document.getElementById(`team-${side}-adjoe`).value) || 110,
+          AdjDE: Number(document.getElementById(`team-${side}-adjde`).value) || 100,
+          AdjEM: Number(document.getElementById(`team-${side}-adjem`).value) || 10,
+          EFG_O: Number(document.getElementById(`team-${side}-efgo`).value) || 50,
+          EFG_D: Number(document.getElementById(`team-${side}-efgd`).value) || 50,
+          WAB: Number(document.getElementById(`team-${side}-wab`).value) || 0,
+        };
+      }
+      const sel = document.getElementById(`team-${side}-select`);
+      const idx = sel.value;
+      if (idx === "" || !teams[idx]) return null;
+      const t = teams[idx];
+      return {
+        name: t.Team,
+        Season: Number(t.Season),
+        AdjOE: Number(t.AdjOE),
+        AdjDE: Number(t.AdjDE),
+        AdjEM: Number(t.AdjEM),
+        EFG_O: Number(t.EFG_O),
+        EFG_D: Number(t.EFG_D),
+        WAB: Number(t.WAB),
+      };
+    }
+
+    function showError(msg) {
+      const el = document.getElementById("error-msg");
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+    function hideError() {
+      document.getElementById("error-msg").classList.remove("show");
+    }
+
+    document.querySelectorAll(".mode-toggle").forEach(toggle => {
+      toggle.addEventListener("click", (e) => {
+        if (!e.target.matches("button")) return;
+        const card = e.target.closest(".card");
+        const side = card.dataset.team;
+        card.querySelectorAll(".mode-toggle button").forEach(b => b.classList.remove("active"));
+        e.target.classList.add("active");
+        const isManual = e.target.dataset.mode === "manual";
+        card.querySelector(".picker-fields").style.display = isManual ? "none" : "block";
+        card.querySelector(".manual-fields").classList.toggle("show", isManual);
+      });
+    });
+
+    document.getElementById("btn-predict").addEventListener("click", async () => {
+      hideError();
+      const teamA = getTeamPayload("a");
+      const teamB = getTeamPayload("b");
+      if (!teamA || !teamB) {
+        showError("Select or enter stats for both teams.");
+        return;
+      }
+      const btn = document.getElementById("btn-predict");
+      btn.disabled = true;
+      document.body.classList.add("loading");
+      try {
+        const r = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            team_a: teamA,
+            team_b: teamB,
+          }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          showError(err.detail || `Error ${r.status}`);
+          return;
+        }
+        const data = await r.json();
+        const a = data.team_a;
+        const b = data.team_b;
+        const pctA = Math.round(a.win_probability * 100);
+        const pctB = Math.round(b.win_probability * 100);
+        document.getElementById("res-a-name").textContent = a.name || "Team A";
+        document.getElementById("res-b-name").textContent = b.name || "Team B";
+        document.getElementById("penalty-a").style.display = data.penalized_a ? "inline-flex" : "none";
+        document.getElementById("penalty-b").style.display = data.penalized_b ? "inline-flex" : "none";
+        document.getElementById("res-a-pct").textContent = pctA + "%";
+        document.getElementById("res-b-pct").textContent = pctB + "%";
+        document.getElementById("res-a-bar").style.width = pctA + "%";
+        document.getElementById("res-b-bar").style.width = pctB + "%";
+        document.getElementById("res-a-detail").textContent = "Champion probability (after heuristic): " + (a.champion_probability * 100).toFixed(2) + "%";
+        document.getElementById("res-b-detail").textContent = "Champion probability (after heuristic): " + (b.champion_probability * 100).toFixed(2) + "%";
+
+        const coefSection = document.getElementById("coef-section");
+        const coefA = data.coefficients_a;
+        const coefB = data.coefficients_b;
+        if (coefA && coefB) {
+          document.getElementById("coef-a-header").textContent = a.name || "Team A";
+          document.getElementById("coef-b-header").textContent = b.name || "Team B";
+          const rows = [
+            { label: "AdjEM", a: coefA.AdjEM, b: coefB.AdjEM, higherBetter: true, aAvg: false, bAvg: false },
+            { label: "eFG% Off", a: coefA.EFG_O, b: coefB.EFG_O, higherBetter: true, aAvg: !!coefA.EFG_O_is_avg, bAvg: !!coefB.EFG_O_is_avg },
+            { label: "eFG% Def", a: coefA.EFG_D, b: coefB.EFG_D, higherBetter: false, aAvg: !!coefA.EFG_D_is_avg, bAvg: !!coefB.EFG_D_is_avg },
+            { label: "WAB", a: coefA.WAB, b: coefB.WAB, higherBetter: true, aAvg: false, bAvg: false },
+            { label: "Experience", a: coefA.Experience, b: coefB.Experience, higherBetter: true, aAvg: !!coefA.Experience_is_avg, bAvg: !!coefB.Experience_is_avg },
+          ];
+          const tbody = document.getElementById("coef-tbody");
+          tbody.innerHTML = rows.map(({ label, a: va, b: vb, higherBetter, aAvg, bAvg }) => {
+            const formatVal = (val, isAvg) => {
+              if (val == null) return "—";
+              const base = label === "Experience" ? `${val}%` : val;
+              return isAvg ? `${base} (Average Fallback)` : base;
+            };
+            const aVal = formatVal(va, aAvg);
+            const bVal = formatVal(vb, bAvg);
+            const aBetter = higherBetter ? (va != null && (vb == null || va > vb)) : (va != null && (vb == null || va < vb));
+            const bBetter = higherBetter ? (vb != null && (va == null || vb > va)) : (vb != null && (va == null || vb < va));
+            return `<tr><td>${escapeHtml(label)}</td><td class="${aBetter ? "coef-better" : ""}">${aVal}</td><td class="${bBetter ? "coef-better" : ""}">${bVal}</td></tr>`;
+          }).join("");
+          document.getElementById("model-summary").textContent = data.model_summary || "";
+          coefSection.style.display = "block";
+        } else {
+          coefSection.style.display = "none";
+        }
+        document.getElementById("results").classList.add("show");
+      } catch (e) {
+        showError("Request failed: " + e.message);
+      } finally {
+        btn.disabled = false;
+        document.body.classList.remove("loading");
+      }
+    });
+
+    loadTeams();
+
+    // Simple hamburger menu toggle for Bracket vs Analytics Dashboard
+    (function () {
+      const wrapper = document.querySelector(".menu-wrapper");
+      const toggle = document.getElementById("nav-menu-toggle");
+      const menu = document.getElementById("nav-menu");
+      if (!wrapper || !toggle || !menu) return;
+
+      toggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = menu.style.display === "block";
+        menu.style.display = isOpen ? "none" : "block";
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!wrapper.contains(e.target)) {
+          menu.style.display = "none";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

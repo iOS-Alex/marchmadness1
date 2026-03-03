@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>March Madness Bracket</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #f97316;
+      --accent-dim: #ea580c;
+      --win: #22c55e;
+      --line: #444c56;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: "Inter", sans-serif; background: var(--bg); color: var(--text); }
+    .header {
+      padding: 0.75rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .header h1 { font-family: "Bebas Neue", sans-serif; font-size: 1.75rem; color: var(--accent); margin: 0; letter-spacing: 0.05em; }
+    .header a { color: var(--accent); text-decoration: none; }
+    .header a:hover { text-decoration: underline; }
+    .toolbar {
+      padding: 0.5rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      background: var(--surface);
+    }
+    .toolbar-note { font-size: 0.85rem; color: var(--muted); }
+    .btn-refresh {
+      padding: 0.4rem 0.8rem;
+      font-size: 0.85rem;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 600;
+    }
+    .btn-refresh:hover { background: var(--accent-dim); }
+    .btn-refresh:disabled { opacity: 0.6; cursor: not-allowed; }
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(13, 17, 23, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      z-index: 100;
+    }
+    .loading-overlay.hidden { display: none; }
+    .loading-overlay p { color: var(--muted); margin: 0; }
+
+    .bracket-wrap { padding: 1rem; overflow: auto; }
+    .bracket-official {
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      gap: 0;
+      min-width: min-content;
+      margin: 0 auto;
+    }
+    .bracket-half {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+    }
+    .bracket-half.right {
+      flex-direction: row-reverse;
+    }
+    .round-col {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      border-left: 1px solid var(--line);
+    }
+    .bracket-half.right .round-col { border-left: none; border-right: 1px solid var(--line); }
+    .round-label {
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.4rem 0.25rem;
+      text-align: center;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    .round-label .dates { font-size: 0.6rem; opacity: 0.9; }
+    .round-games {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-evenly;
+      flex: 1;
+      min-height: 480px;
+    }
+    .game-slot {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      margin: 1px 2px;
+      padding: 0.35rem 0.5rem;
+      cursor: pointer;
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 38px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .game-slot:hover { border-color: var(--accent); background: rgba(249, 115, 22, 0.08); }
+    .game-slot.predictable { border-color: var(--accent); }
+    .game-slot .team-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.35rem;
+      font-size: 0.8rem;
+      overflow: hidden;
+    }
+    .game-slot .team-row .seed { color: var(--muted); font-weight: 600; min-width: 1.8em; flex-shrink: 0; }
+    .game-slot .team-row .name { flex: 1; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    .game-slot .team-row.winner .name { color: var(--win); font-weight: 600; }
+    .game-slot .team-row .pct { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.7rem; flex-shrink: 0; }
+    .game-slot .team-row.winner .pct { color: var(--win); }
+    .game-slot .predict-hint { font-size: 0.6rem; color: var(--accent); margin-top: 0.25rem; }
+
+    .round-col.r1 { width: 220px; }
+    .round-col.r2 { width: 200px; }
+    .round-col.r3 { width: 185px; }
+    .round-col.r4 { width: 170px; }
+    .round-col.r5 { width: 160px; }
+    .round-col .round-games { gap: 0; }
+    .round-col.r1 .game-slot { min-height: 38px; }
+    .round-col.r1 .round-games { min-height: 480px; justify-content: space-between; }
+
+    .bracket-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 1rem 2rem;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      min-width: 100px;
+    }
+    .bracket-center .round-label { border-bottom: none; }
+    .bracket-center .game-slot { min-width: 180px; min-height: 38px; margin: 0.5rem 0; padding: 0.35rem 0.5rem; }
+    .bracket-center .champ-slot { border-color: var(--accent); font-weight: 600; }
+    .final-four-label { font-family: "Bebas Neue", sans-serif; font-size: 0.9rem; color: var(--accent); letter-spacing: 0.05em; margin: 0.5rem 0; }
+    .championship-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; margin-top: 0.5rem; }
+
+    .coef-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .coef-modal.hidden { display: none; }
+    .coef-modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.7); cursor: pointer; }
+    .coef-modal-panel {
+      position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      max-width: 420px; width: 100%; max-height: 90vh; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .coef-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+    .coef-modal-header h3 { margin: 0; font-size: 1rem; color: var(--text); font-weight: 600; }
+    .coef-modal-close { background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; line-height: 1; padding: 0 0.25rem; }
+    .coef-modal-close:hover { color: var(--text); }
+    .coef-modal-body { padding: 1rem; overflow: auto; }
+    .coef-modal-probs { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; }
+    .coef-modal-probs .bar-wrap { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; display: flex; }
+    .coef-modal-probs .bar-a { height: 100%; background: var(--win); }
+    .coef-modal-probs .bar-b { height: 100%; background: var(--muted); }
+    .coef-modal-probs .pct { min-width: 3em; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+    .coef-modal-body h4 { margin: 0 0 0.5rem 0; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .coef-modal-body table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .coef-modal-body th, .coef-modal-body td { padding: 0.35rem 0.5rem; text-align: left; border-bottom: 1px solid var(--border); }
+    .coef-modal-body th { color: var(--muted); font-weight: 600; }
+    .coef-modal-body .coef-better { background: rgba(34, 197, 94, 0.15); color: var(--win); font-weight: 600; }
+    .coef-modal-summary { margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--muted); }
+    .coef-modal-penalties { margin-top: 0.5rem; font-size: 0.75rem; color: var(--accent); }
+    .coef-modal-footer { display: flex; gap: 0.5rem; justify-content: flex-end; padding: 0.75rem 1rem; border-top: 1px solid var(--border); }
+    .coef-modal-footer button { padding: 0.4rem 0.8rem; font-size: 0.85rem; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600; }
+    .coef-modal-btn-close { background: var(--border); color: var(--text); border: none; }
+    .coef-modal-btn-close:hover { background: var(--muted); }
+    .coef-modal-btn-apply { background: var(--accent); color: var(--bg); border: none; }
+    .coef-modal-btn-apply:hover { background: var(--accent-dim); }
+    .coef-modal-btn-apply.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>March Madness</h1>
+    <a href="/">← Predictor</a>
+  </div>
+  <div class="toolbar">
+    <span class="toolbar-note">Model-predicted bracket by seed (WAB). Data refreshes every 6 hours; reload or click Refresh to update.</span>
+    <button type="button" class="btn-refresh" id="btn-refresh">Refresh predictions</button>
+  </div>
+  <div class="loading-overlay" id="loading-overlay">
+    <p id="loading-text">Loading seeds…</p>
+  </div>
+  <div class="bracket-wrap">
+    <div class="bracket-official" id="bracket-main"></div>
+  </div>
+
+  <div id="coef-modal" class="coef-modal hidden">
+    <div class="coef-modal-backdrop"></div>
+    <div class="coef-modal-panel">
+      <div class="coef-modal-header">
+        <h3 id="coef-modal-title">Matchup</h3>
+        <button type="button" class="coef-modal-close" id="coef-modal-close" aria-label="Close">×</button>
+      </div>
+      <div class="coef-modal-body">
+        <div class="coef-modal-probs">
+          <span class="pct" id="coef-modal-pct-a">—%</span>
+          <div class="bar-wrap"><div class="bar-a" id="coef-modal-bar-a"></div><div class="bar-b" id="coef-modal-bar-b"></div></div>
+          <span class="pct" id="coef-modal-pct-b">—%</span>
+        </div>
+        <h4>Coefficient comparison</h4>
+        <table class="coef-table">
+          <thead><tr><th>Stat</th><th id="coef-modal-name-a">Team A</th><th id="coef-modal-name-b">Team B</th></tr></thead>
+          <tbody id="coef-modal-tbody"></tbody>
+        </table>
+        <p class="coef-modal-summary" id="coef-modal-summary"></p>
+        <div class="coef-modal-penalties" id="coef-modal-penalties"></div>
+      </div>
+      <div class="coef-modal-footer">
+        <button type="button" class="coef-modal-btn-apply hidden" id="coef-modal-apply">Apply prediction</button>
+        <button type="button" class="coef-modal-btn-close" id="coef-modal-close-btn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const REGIONS_LEFT = ["East", "West"];
+    const REGIONS_RIGHT = ["Midwest", "South"];
+    const R64_PAIRS = [[0,15],[7,8],[3,12],[4,11],[1,14],[6,9],[2,13],[5,10]];
+    let seeds = { East: [], West: [], Midwest: [], South: [] };
+    let winners = {};
+    let winProbs = {};  // gameId -> { probA, probB }
+
+    function gameId(region, round, game) {
+      return `${region}-R${round}-${game}`;
+    }
+    function getR64Teams(region, gameIndex) {
+      const [a, b] = R64_PAIRS[gameIndex];
+      const list = seeds[region] || [];
+      return [list[a] || "TBD", list[b] || "TBD"];
+    }
+    function getWinner(region, round, game) {
+      return winners[gameId(region, round, game)];
+    }
+    function setWinner(region, round, game, team) {
+      winners[gameId(region, round, game)] = team;
+    }
+    function setProbs(region, round, game, probA, probB) {
+      winProbs[gameId(region, round, game)] = { probA, probB };
+    }
+    function getProbs(region, round, game) {
+      return winProbs[gameId(region, round, game)];
+    }
+    function getSeed(teamName, region) {
+      if (!teamName || teamName === "TBD") return "";
+      const list = seeds[region];
+      if (!list) return "";
+      const i = list.indexOf(teamName);
+      return i >= 0 ? String(i + 1) : "";
+    }
+    function getR64Seeds(region, gameIndex) {
+      const [a, b] = R64_PAIRS[gameIndex];
+      return [a + 1, b + 1];
+    }
+    function getTeamSeedLabel(teamName, region) {
+      const s = getSeed(teamName, region);
+      return s ? s + "." : "";
+    }
+    function getTeamSeedLabelMulti(teamName) {
+      for (const [reg, list] of Object.entries(seeds)) {
+        const i = list.indexOf(teamName);
+        if (i >= 0) return (i + 1) + " " + reg.charAt(0);
+      }
+      return "";
+    }
+    function getR32Teams(region, gameIndex) {
+      return [getWinner(region, 1, gameIndex * 2), getWinner(region, 1, gameIndex * 2 + 1)];
+    }
+    function getR16Teams(region, gameIndex) {
+      return [getWinner(region, 2, gameIndex * 2), getWinner(region, 2, gameIndex * 2 + 1)];
+    }
+    function getR8Teams(region) {
+      return [getWinner(region, 3, 0), getWinner(region, 3, 1)];
+    }
+
+    async function predict(teamA, teamB) {
+      const data = await predictFull(teamA, teamB);
+      if (!data) return null;
+      const probA = data.team_a.win_probability;
+      const probB = data.team_b.win_probability;
+      const winner = probA >= probB ? data.team_a.name : data.team_b.name;
+      return { winner, probA, probB };
+    }
+    async function predictFull(teamA, teamB) {
+      if (!teamA || !teamB || teamA === "TBD" || teamB === "TBD") return null;
+      const r = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ team_a: teamA, team_b: teamB }),
+      });
+      if (!r.ok) return null;
+      return await r.json();
+    }
+    function getTeamsForSlot(el) {
+      if (el.dataset.champ) {
+        const t1 = winners["F4-left"];
+        const t2 = winners["F4-right"];
+        const w = winners["Champ"];
+        return { t1, t2, predictable: !w && t1 && t2, slotKey: { type: "champ" } };
+      }
+      if (el.dataset.f4) {
+        const side = el.dataset.f4;
+        const t1 = side === "left" ? getWinner("East", 4, 0) : getWinner("Midwest", 4, 0);
+        const t2 = side === "left" ? getWinner("West", 4, 0) : getWinner("South", 4, 0);
+        const w = winners["F4-" + side];
+        return { t1, t2, predictable: !w && t1 && t2, slotKey: { type: "f4", side } };
+      }
+      const region = el.dataset.region;
+      const round = parseInt(el.dataset.round, 10);
+      const game = parseInt(el.dataset.game, 10);
+      let t1, t2;
+      if (round === 1) [t1, t2] = getR64Teams(region, game);
+      else if (round === 2) [t1, t2] = getR32Teams(region, game);
+      else if (round === 3) [t1, t2] = getR16Teams(region, game);
+      else [t1, t2] = getR8Teams(region);
+      const w = getWinner(region, round, game);
+      const pred = !w && t1 && t2 && (round > 1 || (t1 !== "TBD" && t2 !== "TBD"));
+      return { t1, t2, predictable: pred, slotKey: { type: "region", region, round, game } };
+    }
+    let _coefModalSlot = null;
+    let _coefModalData = null;
+    function openCoefModal(slotKey, data, predictable) {
+      _coefModalSlot = slotKey;
+      _coefModalData = data;
+      const a = data.team_a;
+      const b = data.team_b;
+      const nameA = a.name || "Team A";
+      const nameB = b.name || "Team B";
+      const pctA = Math.round(a.win_probability * 100);
+      const pctB = Math.round(b.win_probability * 100);
+      document.getElementById("coef-modal-title").textContent = nameA + " vs " + nameB;
+      document.getElementById("coef-modal-pct-a").textContent = pctA + "%";
+      document.getElementById("coef-modal-pct-b").textContent = pctB + "%";
+      document.getElementById("coef-modal-bar-a").style.width = pctA + "%";
+      document.getElementById("coef-modal-bar-b").style.width = pctB + "%";
+      document.getElementById("coef-modal-bar-a").style.flexShrink = "0";
+      document.getElementById("coef-modal-bar-b").style.flexShrink = "0";
+      document.getElementById("coef-modal-name-a").textContent = nameA;
+      document.getElementById("coef-modal-name-b").textContent = nameB;
+      const coefA = data.coefficients_a;
+      const coefB = data.coefficients_b;
+      const tbody = document.getElementById("coef-modal-tbody");
+      if (coefA && coefB) {
+        const rows = [
+          { label: "AdjEM", a: coefA.AdjEM, b: coefB.AdjEM, higherBetter: true, aAvg: false, bAvg: false },
+          { label: "eFG% Off", a: coefA.EFG_O, b: coefB.EFG_O, higherBetter: true, aAvg: !!coefA.EFG_O_is_avg, bAvg: !!coefB.EFG_O_is_avg },
+          { label: "eFG% Def", a: coefA.EFG_D, b: coefB.EFG_D, higherBetter: false, aAvg: !!coefA.EFG_D_is_avg, bAvg: !!coefB.EFG_D_is_avg },
+          { label: "WAB", a: coefA.WAB, b: coefB.WAB, higherBetter: true, aAvg: false, bAvg: false },
+          { label: "Experience", a: coefA.Experience, b: coefB.Experience, higherBetter: true, aAvg: !!coefA.Experience_is_avg, bAvg: !!coefB.Experience_is_avg },
+        ];
+        tbody.innerHTML = rows.map(({ label, a: va, b: vb, higherBetter, aAvg, bAvg }) => {
+          const formatVal = (val, isAvg) => {
+            if (val == null) return label === "Experience" ? "— (not in data)" : "—";
+            const base = label === "Experience" ? `${val}%` : val;
+            return isAvg ? `${base} (Average Fallback)` : base;
+          };
+          const aVal = formatVal(va, aAvg);
+          const bVal = formatVal(vb, bAvg);
+          const aBetter = higherBetter ? (va != null && (vb == null || va > vb)) : (va != null && (vb == null || va < vb));
+          const bBetter = higherBetter ? (vb != null && (va == null || vb > va)) : (vb != null && (va == null || vb < va));
+          return "<tr><td>" + escapeHtml(label) + "</td><td class=\"" + (aBetter ? "coef-better" : "") + "\">" + aVal + "</td><td class=\"" + (bBetter ? "coef-better" : "") + "\">" + bVal + "</td></tr>";
+        }).join("");
+      } else {
+        tbody.innerHTML = "<tr><td colspan=\"3\">No coefficient data</td></tr>";
+      }
+      document.getElementById("coef-modal-summary").textContent = data.model_summary || "";
+      const penaltyEl = document.getElementById("coef-modal-penalties");
+      if (data.penalized_a || data.penalized_b) {
+        const parts = [];
+        if (data.penalized_a) parts.push(nameA + " (Elite Efficiency penalty applied)");
+        if (data.penalized_b) parts.push(nameB + " (Elite Efficiency penalty applied)");
+        penaltyEl.textContent = parts.join("; ");
+        penaltyEl.style.display = "block";
+      } else {
+        penaltyEl.textContent = "";
+        penaltyEl.style.display = "none";
+      }
+      document.getElementById("coef-modal-apply").classList.toggle("hidden", !predictable);
+      document.getElementById("coef-modal").classList.remove("hidden");
+    }
+    function closeCoefModal() {
+      document.getElementById("coef-modal").classList.add("hidden");
+      _coefModalSlot = null;
+      _coefModalData = null;
+    }
+    function applyCoefPrediction() {
+      if (!_coefModalSlot || !_coefModalData) return;
+      const d = _coefModalData;
+      const winner = d.team_a.win_probability >= d.team_b.win_probability ? d.team_a.name : d.team_b.name;
+      const probA = d.team_a.win_probability;
+      const probB = d.team_b.win_probability;
+      const sk = _coefModalSlot;
+      if (sk.type === "champ") {
+        winners["Champ"] = winner;
+        winProbs["Champ"] = { probA, probB };
+      } else if (sk.type === "f4") {
+        winners["F4-" + sk.side] = winner;
+        winProbs["F4-" + sk.side] = { probA, probB };
+      } else {
+        setWinner(sk.region, sk.round, sk.game, winner);
+        setProbs(sk.region, sk.round, sk.game, probA, probB);
+      }
+      closeCoefModal();
+      render();
+    }
+
+    async function simulateBracket() {
+      winners = {};
+      winProbs = {};
+      const loadingEl = document.getElementById("loading-overlay");
+      const textEl = document.getElementById("loading-text");
+      const btn = document.getElementById("btn-refresh");
+      if (btn) btn.disabled = true;
+
+      const allRegions = ["East", "West", "Midwest", "South"];
+      textEl.textContent = "Round of 64…";
+      for (const region of allRegions) {
+        const proms = [];
+        for (let g = 0; g < 8; g++) {
+          const [t1, t2] = getR64Teams(region, g);
+          proms.push(predict(t1, t2).then(res => {
+            if (res) {
+              setWinner(region, 1, g, res.winner);
+              setProbs(region, 1, g, res.probA, res.probB);
+            }
+          }));
+        }
+        await Promise.all(proms);
+      }
+      textEl.textContent = "Round of 32…";
+      for (const region of allRegions) {
+        const proms = [];
+        for (let g = 0; g < 4; g++) {
+          const [t1, t2] = getR32Teams(region, g);
+          proms.push(predict(t1, t2).then(res => {
+            if (res) {
+              setWinner(region, 2, g, res.winner);
+              setProbs(region, 2, g, res.probA, res.probB);
+            }
+          }));
+        }
+        await Promise.all(proms);
+      }
+      textEl.textContent = "Sweet 16…";
+      for (const region of allRegions) {
+        const proms = [];
+        for (let g = 0; g < 2; g++) {
+          const [t1, t2] = getR16Teams(region, g);
+          proms.push(predict(t1, t2).then(res => {
+            if (res) {
+              setWinner(region, 3, g, res.winner);
+              setProbs(region, 3, g, res.probA, res.probB);
+            }
+          }));
+        }
+        await Promise.all(proms);
+      }
+      textEl.textContent = "Elite Eight…";
+      for (const region of allRegions) {
+        const [t1, t2] = getR8Teams(region);
+        const res = await predict(t1, t2);
+        if (res) {
+          setWinner(region, 4, 0, res.winner);
+          setProbs(region, 4, 0, res.probA, res.probB);
+        }
+      }
+      textEl.textContent = "Final Four…";
+      const eastChamp = getWinner("East", 4, 0);
+      const westChamp = getWinner("West", 4, 0);
+      const midChamp = getWinner("Midwest", 4, 0);
+      const southChamp = getWinner("South", 4, 0);
+      const resLeft = await predict(eastChamp, westChamp);
+      const resRight = await predict(midChamp, southChamp);
+      if (resLeft) {
+        winners["F4-left"] = resLeft.winner;
+        winProbs["F4-left"] = { probA: resLeft.probA, probB: resLeft.probB };
+      }
+      if (resRight) {
+        winners["F4-right"] = resRight.winner;
+        winProbs["F4-right"] = { probA: resRight.probA, probB: resRight.probB };
+      }
+      textEl.textContent = "Championship…";
+      const resChamp = await predict(winners["F4-left"], winners["F4-right"]);
+      if (resChamp) {
+        winners["Champ"] = resChamp.winner;
+        winProbs["Champ"] = { probA: resChamp.probA, probB: resChamp.probB };
+      }
+
+      if (btn) btn.disabled = false;
+      if (loadingEl) loadingEl.classList.add("hidden");
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+    function pctStr(p) {
+      if (p == null || typeof p !== "number") return "—";
+      return (p * 100).toFixed(1) + "%";
+    }
+    function slotContent(team1, team2, seed1, seed2, w, probA, probB, predictable) {
+      const t1 = team1 || "TBD";
+      const t2 = team2 || "TBD";
+      const s1 = seed1 != null ? String(seed1) : "";
+      const s2 = seed2 != null ? String(seed2) : "";
+      const isWinner1 = w === t1;
+      const isWinner2 = w === t2;
+      let row1 = "<div class=\"team-row" + (isWinner1 ? " winner" : "") + "\"><span class=\"seed\">" + escapeHtml(s1) + "</span><span class=\"name\">" + escapeHtml(t1) + "</span><span class=\"pct\">" + pctStr(probA) + "</span></div>";
+      let row2 = "<div class=\"team-row" + (isWinner2 ? " winner" : "") + "\"><span class=\"seed\">" + escapeHtml(s2) + "</span><span class=\"name\">" + escapeHtml(t2) + "</span><span class=\"pct\">" + pctStr(probB) + "</span></div>";
+      let hint = predictable && t1 !== "TBD" && t2 !== "TBD" ? "<div class=\"predict-hint\">Click to re-predict</div>" : "";
+      return row1 + row2 + hint;
+    }
+
+    const ROUND_LABELS = [
+      { name: "First Round", dates: "3/19–3/20" },
+      { name: "Second Round", dates: "3/21–3/22" },
+      { name: "Sweet 16", dates: "3/26–3/27" },
+      { name: "Elite Eight", dates: "3/28–3/29" },
+      { name: "Final Four", dates: "4/4 & 4/6" },
+    ];
+
+    function renderHalf(regions, side) {
+      const rounds = [
+        { r: 1, games: 8, perRegion: 8 },
+        { r: 2, games: 4, perRegion: 4 },
+        { r: 3, games: 2, perRegion: 2 },
+        { r: 4, games: 1, perRegion: 1 },
+        { r: 5, f4: true },
+      ];
+      let html = "<div class=\"bracket-half " + side + "\">";
+      for (let col = 0; col < 5; col++) {
+        const round = rounds[col];
+        const label = ROUND_LABELS[col];
+        html += "<div class=\"round-col r" + (col + 1) + "\">";
+        html += "<div class=\"round-label\">" + label.name.toUpperCase() + "<br><span class=\"dates\">" + label.dates + "</span></div>";
+        html += "<div class=\"round-games\">";
+        if (round.f4) {
+          const eastChamp = getWinner("East", 4, 0);
+          const westChamp = getWinner("West", 4, 0);
+          const midChamp = getWinner("Midwest", 4, 0);
+          const southChamp = getWinner("South", 4, 0);
+          const t1 = side === "left" ? eastChamp : midChamp;
+          const t2 = side === "left" ? westChamp : southChamp;
+          const w = winners[side === "left" ? "F4-left" : "F4-right"];
+          const pred = !w && t1 && t2;
+          const probs = winProbs[side === "left" ? "F4-left" : "F4-right"];
+          const seed1 = t1 ? getTeamSeedLabelMulti(t1) : "";
+          const seed2 = t2 ? getTeamSeedLabelMulti(t2) : "";
+          html += "<div class=\"game-slot" + (pred ? " predictable" : "") + "\" data-f4=\"" + side + "\">" + slotContent(t1, t2, seed1, seed2, w, probs && probs.probA, probs && probs.probB, pred) + "</div>";
+        } else {
+          let gameIdx = 0;
+          for (const region of regions) {
+            for (let g = 0; g < round.perRegion; g++) {
+              let t1, t2;
+              if (round.r === 1) {
+                [t1, t2] = getR64Teams(region, g);
+              } else if (round.r === 2) {
+                [t1, t2] = getR32Teams(region, g);
+              } else if (round.r === 3) {
+                [t1, t2] = getR16Teams(region, g);
+              } else {
+                [t1, t2] = getR8Teams(region);
+              }
+              const w = getWinner(region, round.r, g);
+              const pred = !w && t1 && t2 && (round.r > 1 || (t1 !== "TBD" && t2 !== "TBD"));
+              const probs = getProbs(region, round.r, g);
+              const seed1 = t1 ? getSeed(t1, region) : "";
+              const seed2 = t2 ? getSeed(t2, region) : "";
+              html += "<div class=\"game-slot" + (pred ? " predictable" : "") + "\" data-region=\"" + region + "\" data-round=\"" + round.r + "\" data-game=\"" + g + "\">" + slotContent(t1, t2, seed1, seed2, w, probs && probs.probA, probs && probs.probB, pred) + "</div>";
+              gameIdx++;
+            }
+          }
+        }
+        html += "</div></div>";
+      }
+      html += "</div>";
+      return html;
+    }
+
+    function render() {
+      const container = document.getElementById("bracket-main");
+      container.innerHTML =
+        renderHalf(REGIONS_LEFT, "left") +
+        "<div class=\"bracket-center\">" +
+        "<div class=\"final-four-label\">Final Four</div>" +
+        "<div class=\"round-label\">Championship</div>" +
+        "<div class=\"championship-label\">4/6</div>" +
+        (function() {
+          const w = winners["Champ"];
+          const t1 = winners["F4-left"];
+          const t2 = winners["F4-right"];
+          const pred = !w && t1 && t2;
+          const probs = winProbs["Champ"];
+          const seed1 = t1 ? getTeamSeedLabelMulti(t1) : "";
+          const seed2 = t2 ? getTeamSeedLabelMulti(t2) : "";
+          return "<div class=\"game-slot champ-slot" + (pred ? " predictable" : "") + "\" data-champ=\"1\">" + slotContent(t1, t2, seed1, seed2, w, probs && probs.probA, probs && probs.probB, pred) + "</div>";
+        })() +
+        "</div>" +
+        renderHalf(REGIONS_RIGHT, "right");
+
+      container.querySelectorAll(".game-slot").forEach(el => {
+        el.addEventListener("click", async () => {
+          const { t1, t2, predictable, slotKey } = getTeamsForSlot(el);
+          if (!t1 || !t2 || t1 === "TBD" || t2 === "TBD") return;
+          el.style.pointerEvents = "none";
+          const origHtml = el.innerHTML;
+          el.innerHTML = "Loading…";
+          try {
+            const data = await predictFull(t1, t2);
+            if (data) openCoefModal(slotKey, data, predictable);
+          } finally {
+            el.style.pointerEvents = "";
+            el.innerHTML = origHtml;
+          }
+        });
+      });
+
+    }
+    function bindCoefModal() {
+      document.getElementById("coef-modal-close").addEventListener("click", closeCoefModal);
+      document.getElementById("coef-modal-close-btn").addEventListener("click", closeCoefModal);
+      document.querySelector(".coef-modal-backdrop").addEventListener("click", closeCoefModal);
+      document.getElementById("coef-modal-apply").addEventListener("click", applyCoefPrediction);
+    }
+
+    async function loadSeeds() {
+      try {
+        const r = await fetch("/bracket_seeds");
+        const data = await r.json();
+        if (data.regions) seeds = data.regions;
+      } catch (e) {}
+    }
+
+    async function init() {
+      bindCoefModal();
+      const overlay = document.getElementById("loading-overlay");
+      const textEl = document.getElementById("loading-text");
+      if (overlay) overlay.classList.remove("hidden");
+      if (textEl) textEl.textContent = "Loading seeds…";
+      await loadSeeds();
+      if (textEl) textEl.textContent = "Simulating bracket…";
+      await simulateBracket();
+      render();
+    }
+
+    document.getElementById("btn-refresh").addEventListener("click", async () => {
+      const overlay = document.getElementById("loading-overlay");
+      const textEl = document.getElementById("loading-text");
+      overlay.classList.remove("hidden");
+      textEl.textContent = "Refreshing predictions…";
+      await simulateBracket();
+      render();
+    });
+
+    init();
+  </script>
+</body>
+</html>
